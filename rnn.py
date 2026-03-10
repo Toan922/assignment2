@@ -31,12 +31,16 @@ class RNN(nn.Module):
 
     def forward(self, inputs):
         # [to fill] obtain hidden layer representation (https://pytorch.org/docs/stable/generated/torch.nn.RNN.html)
-        _, hidden = 
+        output, hidden = self.rnn(inputs)
+
         # [to fill] obtain output layer representations
+        output_layer_reps = self.W(output)
 
         # [to fill] sum over output 
+        summed_output = torch.sum(output_layer_reps, dim=0)
 
         # [to fill] obtain probability dist.
+        predicted_vector = self.softmax(summed_output)
 
         return predicted_vector
 
@@ -55,6 +59,14 @@ def load_data(train_data, val_data):
         val.append((elt["text"].split(),int(elt["stars"]-1)))
     return tra, val
 
+def load_test_data(test_data):
+    with open(test_data) as test_f:
+        test = json.load(test_f)
+    te = []
+    for elt in test:
+        te.append((elt["text"].split(),int(elt["stars"]-1)))
+    return te
+
 
 if __name__ == "__main__":
     parser = ArgumentParser()
@@ -62,7 +74,7 @@ if __name__ == "__main__":
     parser.add_argument("-e", "--epochs", type=int, required = True, help = "num of epochs to train")
     parser.add_argument("--train_data", required = True, help = "path to training data")
     parser.add_argument("--val_data", required = True, help = "path to validation data")
-    parser.add_argument("--test_data", default = "to fill", help = "path to test data")
+    parser.add_argument("--test_data", default = "test.json", help = "path to test data")
     parser.add_argument('--do_train', action='store_true')
     args = parser.parse_args()
 
@@ -153,8 +165,7 @@ if __name__ == "__main__":
         for input_words, gold_label in tqdm(valid_data):
             input_words = " ".join(input_words)
             input_words = input_words.translate(input_words.maketrans("", "", string.punctuation)).split()
-            vectors = [word_embedding[i.lower()] if i.lower() in word_embedding.keys() else word_embedding['unk'] for i
-                       in input_words]
+            vectors = [word_embedding[i.lower()] if i.lower() in word_embedding.keys() else word_embedding['unk'] for i in input_words]
 
             vectors = torch.tensor(vectors).view(len(vectors), 1, -1)
             output = model(vectors)
@@ -176,8 +187,41 @@ if __name__ == "__main__":
 
         epoch += 1
 
+    print("========== Testing ==========")
+    test_data = load_test_data(args.test_data)
+    model.eval()
+    correct = 0
+    total = 0
+    
+    errors = []
+    
+    for input_words, gold_label in tqdm(test_data):
+        input_words_str = " ".join(input_words)
+        input_words_clean = input_words_str.translate(input_words_str.maketrans("", "", string.punctuation)).split()
+        vectors = [word_embedding[i.lower()] if i.lower() in word_embedding.keys() else word_embedding['unk'] for i in input_words]
 
+        if len(vectors) == 0:
+            continue  # Skip empty inputs
 
+        vectors = torch.tensor(vectors).view(len(vectors), 1, -1)
+        output = model(vectors)
+        predicted_label = torch.argmax(output)
+
+        if predicted_label == gold_label:
+            correct += 1
+        else:
+            if len(errors) < 5:  # Limit the number of errors stored
+                errors.append({"text": input_words_str,  "gold": gold_label, "predicted": predicted_label.item()})
+
+        total += 1
+
+    test_accuracy = correct / total
+    print(f"Final test accuracy: {test_accuracy:.4f}\n")
+    
+    if not os.path.exists("results"):
+        os.makedirs("results")
+    with open("results/test.out", "w") as f:
+        f.write(f"Test accuracy: {test_accuracy:.4f}\n")
     # You may find it beneficial to keep track of training accuracy or training loss;
 
     # Think about how to update the model and what this entails. Consider ffnn.py and the PyTorch documentation for guidance

@@ -32,10 +32,13 @@ class FFNN(nn.Module):
 
     def forward(self, input_vector):
         # [to fill] obtain first hidden layer representation
+        h1 = self.activation(self.W1(input_vector))
 
         # [to fill] obtain output layer representation
-
+        output = self.W2(h1)
+        
         # [to fill] obtain probability dist.
+        predicted_vector = self.softmax(output)
 
         return predicted_vector
 
@@ -102,7 +105,7 @@ if __name__ == "__main__":
     parser.add_argument("-e", "--epochs", type=int, required = True, help = "num of epochs to train")
     parser.add_argument("--train_data", required = True, help = "path to training data")
     parser.add_argument("--val_data", required = True, help = "path to validation data")
-    parser.add_argument("--test_data", default = "to fill", help = "path to test data")
+    parser.add_argument("--test_data", default = "test.json", help = "path to test data")
     parser.add_argument('--do_train', action='store_true')
     args = parser.parse_args()
 
@@ -183,5 +186,31 @@ if __name__ == "__main__":
         print("Validation accuracy for epoch {}: {}".format(epoch + 1, correct / total))
         print("Validation time for this epoch: {}".format(time.time() - start_time))
 
-    # write out to results/test.out
+    print("========== Testing ==========")
+    # 1. Load and Vectorize Test Data
+    with open(args.test_data) as test_f:
+        test_data_raw = json.load(test_f)
     
+    # Pre-process into the same format as train/val
+    test_data_formatted = []
+    for elt in test_data_raw:
+        test_data_formatted.append((elt["text"].split(), int(elt["stars"]-1)))
+    
+    test_data = convert_to_vector_representation(test_data_formatted, word2index)
+
+    model.eval()
+    correct = 0
+    total = 0
+    for input_vector, gold_label in tqdm(test_data):
+        predicted_vector = model(input_vector)
+        predicted_label = torch.argmax(predicted_vector)
+        correct += int(predicted_label == gold_label)
+        total += 1
+    
+    test_accuracy = correct / total
+    print(f"Final Test Accuracy: {test_accuracy}")
+
+    if not os.path.exists('results'):
+        os.makedirs('results')
+    with open('results/test.out', 'w') as f:
+        f.write(f"Test Accuracy: {test_accuracy}\n")
